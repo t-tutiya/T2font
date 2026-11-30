@@ -12,10 +12,12 @@
 
 > 検証ステータスの置き場は **PR 本文のみ**（docs には書かない・D-ENV3）。実行できたものは「実施済み」に、リモート環境等で実行できなかったものはチェックを外し理由を添える。
 >
-> **上 2 つは CI でも実施できる**（検証経路③・D-ENV4）。リモートセッションで dotnet/Unity が無くても、ブランチを push して `quality.yml` を回せば NUnit（Job A）は満たせ、ヘッドレスコンパイル相当（Job B）はこの PR の `pull_request` トリガで回る（Job B は PR でだけ回る・D-JOBBPR）。CI で通したものは「実施済み」にし、実行した run の URL を添える。**未チェックのまま残してよいのは、どの経路でも回せなかったものだけ**。
+> **NUnit はリモートセッションのコンテナでも回せる**（`bash Tools/CI/job-a.sh`・D-CIQUOTA）。道具が揃わないときは、ブランチを push して `quality.yml` を手動実行すれば Job A で満たせる（検証経路③・D-ENV4）。
+> **Unity 側の検査（コンパイル・EditMode・Play Mode）の正はローカル（①）**。Job B は、この PR にラベル `unity-ci` を付けたときだけ回る（D-CIQUOTA）。
+> 実行できたものは「実施済み」にし、CI で通したものは run の URL を添える。**未チェックのまま残してよいのは、どの経路でも回せなかったものだけ**。
 
-- [ ] NUnit（`dotnet test Tests/` または CI Job A）
-- [ ] ヘッドレスコンパイル（`Tools/verify-unity-compile.ps1` または CI Job B）
+- [ ] NUnit（`bash Tools/CI/job-a.sh`・`dotnet test Tests/` または CI Job A）
+- [ ] Unity のコンパイルと EditMode テスト（ローカル（①）の Test Runner・`Tools/verify-unity-compile.ps1`、または CI Job B）
 - [ ] Play Mode テスト
 - [ ] 実機目視（該当する演出・座標・表示）
 

@@ -60,7 +60,7 @@ Unity の版は `ProjectSettings/ProjectVersion.txt` が正典（LTS の最新�
 - **アセンブリと 2 つのコンパイル世界**（`docs/architecture/01-assemblies-and-tests.md`・一覧は `docs/generated/assembly-reference.md`）:
   Unity 非依存のロジックは Core（`Assets/T2font.Core/`）に置き、外部 NUnit で検査する。
 - **パッケージ T2Font**（パッケージの README・`docs/architecture/01-assemblies-and-tests.md`「パッケージ T2Font」・D-T2FONT）: Core と Bake は
-  純 C# で外部 NUnit がリンクする。Runtime・Editor・Viewer は PR の Job B が見る。
+  純 C# で外部 NUnit がリンクする。Runtime・Editor・Viewer はローカルの Unity（EditMode）か、ラベル `unity-ci` を付けた PR の Job B が見る（D-CIQUOTA）。
 - **TrueType から SDF アトラスまで**（`docs/architecture/02-truetype-to-atlas.html`・契約はパッケージの README §7・§9）: 読み取り・タイポグラフィテーブル・ベイクの工程の図解。
   ベイカーの出力を変えたら図が古くなる（図の作り方と出力のハッシュは同書の末尾）。
 - **アトラスから画面まで**（`docs/architecture/03-atlas-to-screen.html`・契約はパッケージの README §4・§5）: ホストが字を置き、CanvasRenderer と Canvas を経て

@@ -13,7 +13,7 @@
 - **外部 csproj は本物の MSBuild プロジェクト**なので `dotnet format`・`dotnet test`・アナライザを即座に効かせられる。ただし対象は
   csproj が**リンクした Unity 非依存のファイル**（Core と共有テスト支援）だけである。
 - **Unity 側のコード全体**は `dotnet` ツールでは網羅できない。ここは (a) IDE（Rider / Visual Studio）、(b) 全ファイル横断の
-  editorconfig-checker（空白・改行・文字コードのみ）、(c) CI の Job B（Unity のコンパイル）で押さえる。
+  editorconfig-checker（空白・改行・文字コードのみ）、(c) ローカルの Unity（EditMode）か CI の Job B（Unity のコンパイル）で押さえる。
 
 ### nullable を両方の世界で揃える（D-NRTCORE）
 
@@ -24,7 +24,7 @@ Core は両方の世界からコンパイルされるので、nullable の**文�
 | Core の各 `.cs` の先頭 | `#nullable enable` | ファイル単体で意図が読める。IDE の csproj 生成が `csc.rsp` を反映しない場合にも効く。網羅は `Tests/CoreNullableCoverageTests.cs` が固定する |
 | `Tests/T2font.Tests.csproj` | `<Nullable>enable</Nullable>` ＋ `<WarningsAsErrors>Nullable</WarningsAsErrors>` | 外部 NUnit 側の強度 |
 | `Assets/T2font.Core/csc.rsp`・`Assets/Tests/CoreSupport/csc.rsp` | `-nullable:enable` ＋ nullable 診断の `-warnaserror+` | 外部 csproj からもコンパイルされる 2 アセンブリを csproj 側と同じ強度に揃える |
-| `Assets/RunTime/csc.rsp`・`Assets/Editor/csc.rsp` | 上と同じ | RunTime と Editor は Job A でコンパイルされないので、null の誤りを Job B で確実に止める |
+| `Assets/RunTime/csc.rsp`・`Assets/Editor/csc.rsp` | 上と同じ | RunTime と Editor は Job A でコンパイルされないので、null の誤りをローカルの Unity か Job B で確実に止める |
 
 片側だけで設定すると「Unity では無警告で書けて、`dotnet test` で初めて落ちる」食い違いが生まれ、開発者が常には回せない側でしか
 顕在化しない。**ソースに書けるもの（ディレクティブ）はソースに書くのが最も確実**である。
@@ -66,14 +66,19 @@ using 削除・コード書き換えを一切行わない。
 
 ## CI（GitHub Actions）
 
-`.github/workflows/quality.yml` に 2 ジョブを持つ。**CI は PR ゲートであると同時に、リモートセッションにとっての検証経路でもある**
-（検証経路③・D-ENV4。手順の正典は `working-agreement.md`）。書き出し側は別ワークフロー `.github/workflows/regenerate.yml`（D-REGEN）。
+`.github/workflows/quality.yml` に 2 ジョブを持つ。**契機は Actions の分の予算で決める**（D-CIQUOTA）——private リポジトリの無料枠の分は、
+アカウントのリポジトリ全体で共有する。手順の正典は `working-agreement.md`「検証経路③」。
+
+- **PR**: Job A を回す。Job B は PR にラベル `unity-ci` が付いているときだけ回す。Unity 側の検査の正はローカル（①）の EditMode・Play Mode。
+- **手動実行（`workflow_dispatch`）**: Job A だけ。リモートセッションはコンテナで `Tools/CI/job-a.sh` を回し、手動実行は予備にする（D-ENV4）。
+- **`main` への push では回さない**: `main` へ入る変更は必ず PR の Job A を通っている。
+- 生成物は dotnet のある環境で `UPDATE_GENERATED=1 dotnet test` で書き出す。dotnet が無いときの予備が別ワークフロー `.github/workflows/regenerate.yml`（D-REGEN）。
 検査ではないワークフローに `.github/workflows/pages.yml`（HTML の図解を `main` への push で GitHub Pages へ配る・D-PAGES）がある。
 
 ### Job A: lint & unit（Unity ライセンス不要・高速・無料）
 
 `dotnet format whitespace --verify-no-changes` → `dotnet test` → `editorconfig-checker` の 3 段で、どれもブロッキング。
-PR・`main` への push・手動実行（`workflow_dispatch`）で回る。
+PR と手動実行（`workflow_dispatch`）で回る。各段の中身は `Tools/CI/job-a.sh` が持ち、リモートセッションのコンテナも同じものを呼ぶ（D-CIQUOTA）。
 
 - `editorconfig-checker/action-editorconfig-checker` は **ec を PATH に入れるだけ**のセットアップ専用で、検査は別の `run: editorconfig-checker` が行う。
 - editorconfig-checker は言語非依存で、`Assets/` を含む全ファイルの charset・改行・final newline・行末空白を検査する。
@@ -85,19 +90,22 @@ PR・`main` への push・手動実行（`workflow_dispatch`）で回る。
 
 [GameCI](https://game.ci/) の `unity-test-runner` で **EditMode テストのみ**を実行する。EditMode の実行には全 asmdef のコンパイル成功が
 前提なので、スモークテスト（`Assets/Tests/EditMode/CompilationSmokeTests.cs`）が 1 件走ることがそのままコンパイルゲートになる。
-**PR でだけ回る**（D-JOBBPR）。
+**ラベル `unity-ci` の付いた PR でだけ回る**（D-CIQUOTA）。付けるのは、ローカル（①）で検証できないときと、手元の Library の状態に
+隠れやすい変更（Unity の版・パッケージ・`ProjectSettings/`・asmdef の構成）のとき。開いている PR に付ければ、その場で回る。
 
 **有効化手順（リポジトリごとに 1 回）**:
 
 1. [GameCI Activation](https://game.ci/docs/github/activation) の手順で Personal ライセンスの `.ulf` を取得する。
 2. リポジトリの Settings → Secrets and variables → Actions に `UNITY_LICENSE`（`.ulf` の中身）・`UNITY_EMAIL`・`UNITY_PASSWORD` を登録する。
-3. 以降の PR で `unity-compile` ジョブが実行される。**secret 未登録の間はジョブが自動スキップ（成功扱い）**される。
+3. 以降、ラベル `unity-ci` を付けた PR で `unity-compile` ジョブが実行される。**secret 未登録の間はジョブが自動スキップ（成功扱い）**される。
+4. リポジトリにラベル `unity-ci` を作っておく（Issues → Labels。PR に初めて付けるときに作ってもよい）。
 
 **留意点**:
 
 - **EditMode に固定している**: `-nographics` 環境では GPU を要する Play Mode テストが `RenderTexture.Create failed` で偽陽性の失敗になる。
   Play Mode まで広げる場合は GPU 系のテストにカテゴリ属性を付けて除外する。
-- **Library をキャッシュする**: 鍵は `packages-lock.json` と `ProjectVersion.txt`。取り込みの重い独自の資産（自前のインポータとその元データ等）を
+- **Library をキャッシュする**: 鍵は `packages-lock.json` と `ProjectVersion.txt`。PR で保存したキャッシュはその PR からしか読めないので、
+  効くのは同じ PR に積んだ 2 回目以降である（Job B は毎回は回らないので、`main` でキャッシュを作る仕組みは持たない）。取り込みの重い独自の資産（自前のインポータとその元データ等）を
   足したら、それらも鍵の `hashFiles` に足す（足さないと、変えた後は毎回取り込み直す）。
 - Unity のバージョンは `ProjectSettings/ProjectVersion.txt` から自動検出される（版上げで workflow の修正は要らない・D-UNITYVER）。
 

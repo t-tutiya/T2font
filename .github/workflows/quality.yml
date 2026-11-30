@@ -1,9 +1,9 @@
 # コード品質ゲート
 #
-# 設計と位置づけは docs/guides/code-quality.md「CI（GitHub Actions）」を参照。PR と main への push をゲートする
-# （Job B は PR だけ・下記）。
+# 設計と位置づけは docs/guides/code-quality.md「CI（GitHub Actions）」、契機の裁定は D-CIQUOTA。
 #
-# Job A: lint & unit（Unity ライセンス不要・高速・無料）
+# Job A: lint & unit（Unity ライセンス不要・約 1 分）
+# - 手順の正典は Tools/CI/job-a.sh で、リモートセッションのコンテナも同じものを呼ぶ（D-CIQUOTA）。
 # - dotnet format whitespace --verify-no-changes : リンク済みソースの空白整形検査（意味論的修正は
 #   Unity を壊すため掛けない。理由は docs/guides/code-quality.md「dotnet format は whitespace 限定」を参照）
 # - dotnet test                                  : 外部 NUnit テスト（Unity 非依存）
@@ -15,22 +15,34 @@
 #   EditMode 実行には全 asmdef のコンパイル成功が前提のため、「Unity 側コンパイルを壊す PR が
 #   Job A を素通りする」穴を塞ぐ。セットアップ手順は docs/guides/code-quality.md「Job B」。
 #
-# Job B は pull_request でだけ回す（D-JOBBPR）。main への push と手動実行（workflow_dispatch）は Job A だけ。
-# Job B は 7〜9 分かかり、private リポジトリでは Actions 分の大半を占める。main へ入る変更は必ず PR を通り、
-# その PR の head で Job B が回っているので、マージ後の push で同じ検査を繰り返さない。
-# リモートセッションの手動実行（検証経路③・D-ENV4）は Job A の確認に使う。
+# 契機（D-CIQUOTA）。private リポジトリの Actions の分は無料枠を、アカウントのリポジトリ全体で共有する。
+# - PR: Job A を回す。Job B は PR にラベル `unity-ci` が付いているときだけ回す。Unity 側の検査の正は、
+#   ローカル（①）で回す EditMode・Play Mode の全通過である（Job B は毎回回すと分の大半を占める）。
+# - 手動実行（workflow_dispatch）: Job A だけ。リモートセッションは Job A をコンテナ内で回し、手動実行は予備に使う。
+# - main への push では回さない。main へ入る変更は必ず PR の Job A を通っている。
 name: quality
 
 on:
+  # labeled は、開いている PR にラベル unity-ci を付けたときに Job B を起こすため。
   pull_request:
-  push:
-    branches: [main]
-  # ブランチ上で手動実行できるようにする（リモート開発環境からのテスト実行用＝D-ENV4）。
-  # 入力は持たない（Job B は回らない・D-JOBBPR）。入力を渡して起動すると GitHub が 422 で拒む。
+    types: [opened, synchronize, reopened, labeled]
+  # ブランチ上で手動実行できるようにする（リモートセッションの予備の検証経路＝D-ENV4・D-CIQUOTA）。
+  # 入力は持たない（Job B は回らない）。入力を渡して起動すると GitHub が 422 で拒む。
   workflow_dispatch:
+
+# 同じ PR に新しいコミットを積んだら、走っている古い実行を止める（古い head の Job B に Actions 分を使わない）。
+# unity-ci 以外のラベルを付けた実行は、何も回さないので独自の組へ逃がす（走っている実行を止めない）。
+concurrency:
+  group: >-
+    ${{ (github.event.action == 'labeled' && github.event.label.name != 'unity-ci')
+    && format('quality-ignored-{0}', github.run_id)
+    || format('quality-{0}', github.event.pull_request.number || github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   lint-and-unit:
+    # unity-ci 以外のラベルを付けた実行では回さない（同じ head を検査し直さない）。
+    if: ${{ !(github.event.action == 'labeled' && github.event.label.name != 'unity-ci') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -40,32 +52,34 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
+      # 各段の中身は Tools/CI/job-a.sh が持つ（コンテナと同じ手順・D-CIQUOTA）。
       - name: Restore
-        run: dotnet restore Tests/T2font.Tests.csproj
+        run: bash Tools/CI/job-a.sh restore
 
-      # 空白整形検査（whitespace 限定）。using/意味論には触れないため Unity を壊さない。
       - name: Format check (whitespace only)
-        run: dotnet format whitespace Tests/T2font.Tests.csproj --verify-no-changes --no-restore
+        run: bash Tools/CI/job-a.sh format
 
-      # 外部 NUnit テスト（Unity 非依存）
       - name: Unit tests
-        run: dotnet test Tests/T2font.Tests.csproj --no-restore --verbosity normal
+        run: bash Tools/CI/job-a.sh test
 
-      # 全ファイル横断の空白/改行/文字コード検査。
       # このアクションは ec を PATH に入れるだけ（検査は次の run ステップで実行する）。
       - name: Setup editorconfig-checker
         uses: editorconfig-checker/action-editorconfig-checker@main
 
       - name: EditorConfig check
-        run: editorconfig-checker
+        run: bash Tools/CI/job-a.sh editorconfig
 
   # Unity batchmode コンパイルチェック（Job B）。
   # UNITY_LICENSE secret（Personal ライセンスの .ulf 内容）未設定のリポジトリでは
   # 各ステップが自動スキップされ、ジョブは成功扱いになる（fork PR でも壊れない）。
   unity-compile:
-    # PR だけで回す（D-JOBBPR）。main への push と手動実行ではジョブごと skipped になる。
-    # Job A は Core とテストしかコンパイルしないので、RunTime・Editor のコンパイル誤りは本ジョブでしか見えない。
-    if: github.event_name == 'pull_request'
+    # ラベル unity-ci の付いた PR だけで回す（D-CIQUOTA）。手動実行ではジョブごと skipped になる。
+    # Job A は Core とテストしかコンパイルしないので、RunTime・Editor のコンパイル誤りは、本ジョブかローカル（①）でしか見えない。
+    # unity-ci の付いた PR に別のラベルを付けた実行では回さない（同じ head を検査し直さない）。
+    if: >-
+      github.event_name == 'pull_request'
+      && contains(github.event.pull_request.labels.*.name, 'unity-ci')
+      && !(github.event.action == 'labeled' && github.event.label.name != 'unity-ci')
     runs-on: ubuntu-latest
     steps:
       # secrets はジョブレベル if で参照できないため、ステップで有無を判定して出力に落とす。

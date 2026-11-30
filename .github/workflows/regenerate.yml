@@ -1,5 +1,8 @@
 # 生成物の再生成（リモートセッション用の書き出し経路・D-REGEN）
 #
+# 予備の経路である（D-CIQUOTA）。コンテナで dotnet が使えるなら、`UPDATE_GENERATED=1 dotnet test` を
+# コンテナで回して生成物を同じコミットに含め、本ワークフローは使わない（Actions の分を使わず、bot のコミットを pull する手間も無い）。
+#
 # リモートセッション（docs/guides/working-agreement.md「実行環境」②）のコンテナには dotnet が無く、
 # 生成物（.g.cs・docs/generated/ の生成文書など、golden テストが検査するもの）を作り直せない。
 # quality.yml は検査だけで書き出さないので、生成元を変えるたびに CI が赤のまま止まる。本ワークフローがその穴を塞ぐ。
