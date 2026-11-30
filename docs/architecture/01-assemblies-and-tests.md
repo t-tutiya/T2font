@@ -6,7 +6,7 @@
 
 | 世界 | 対象 | コンパイラ | 回る場所 |
 |---|---|---|---|
-| **Unity（asmdef）** | `Assets/` 配下の全 asmdef | Unity の C# コンパイル | Unity Editor・`Tools/verify-unity-compile.ps1`・CI の Job B（PR だけ） |
+| **Unity（asmdef）** | `Assets/` 配下の全 asmdef | Unity の C# コンパイル | Unity Editor・`Tools/verify-unity-compile.ps1`・CI の Job B（ラベル `unity-ci` の付いた PR だけ・D-CIQUOTA） |
 | **外部 SDK csproj** | `Tests/T2font.Tests.csproj` が**リンク**した Unity 非依存のソース | .NET SDK（`dotnet`） | `dotnet test`・CI の Job A |
 
 両方の世界から見えるのは **Core**（`Assets/T2font.Core/`）と**共有テスト支援**（`Assets/Tests/CoreSupport/`）だけである。
@@ -15,8 +15,8 @@
 
 **帰結**:
 
-- ロジックは可能な限り Core に置く。Core のテストは Unity を起動せずに数十秒で回り、リモートセッションからも CI の Job A で回せる（D-ENV4）。
-- RunTime（`Assets/RunTime/`）と Editor（`Assets/Editor/`）のコンパイル誤りは Job A では見えず、PR の Job B か Unity Editor で初めて見える（D-JOBBPR）。
+- ロジックは可能な限り Core に置く。Core のテストは Unity を起動せずに数十秒で回り、リモートセッションのコンテナでも Job A（`Tools/CI/job-a.sh`）で回せる（D-CIQUOTA）。
+- RunTime（`Assets/RunTime/`）と Editor（`Assets/Editor/`）のコンパイル誤りは Job A では見えず、Unity Editor か CI の Job B で初めて見える（D-CIQUOTA）。
 - 2 つの世界で nullable の文脈と強度を揃える（Core の全 `.cs` に `#nullable enable`・各 asmdef の隣の `csc.rsp`・D-NRTCORE）。手順と落とし穴は `../guides/code-quality.md`。
 
 ## アセンブリの層
@@ -31,7 +31,7 @@
 
 **利用の手引きのコード例**（`T2font.Samples`・`Assets/Samples/` と、Editor 専用の `T2font.Samples.Editor`・`Assets/Samples/Editor/`）は、上の層のどれにも属さない。パッケージの公開 API だけを参照し、
 本プロジェクトのアセンブリからは参照されない。手引き（`docs/manual/`）は `// manual:begin` と `// manual:end` の印の間を
-ジェネレーター（`Tests/ManualSnippetDocTests.cs`）で写すので、コード例は Job B のコンパイルで API の変化に追従する（D-USERDOCS）。
+ジェネレーター（`Tests/ManualSnippetDocTests.cs`）で写すので、コード例は Unity のコンパイル（ローカルか Job B）で API の変化に追従する（D-USERDOCS）。
 
 テスト側のアセンブリ（`Assets/Tests/` 配下）は `UNITY_INCLUDE_TESTS` を条件シンボルに持ち、プレイヤービルドに入らない。
 
@@ -51,7 +51,7 @@
 
 - **Core と Bake** は `noEngineReferences: true` の純 C# で、外部 NUnit のテストプロジェクトがソースをリンクする（Core と同じ扱い）。
   パッケージの外部 NUnit は本リポジトリの `Tests/` に置く——テストはパッケージの写しには入らない。
-- **Runtime・Editor・Viewer・Conformance** は UnityEngine を使い、Job A ではコンパイルされない（PR の Job B が見る）。
+- **Runtime・Editor・Viewer・Conformance** は UnityEngine を使い、Job A ではコンパイルされない（ローカルの Unity か Job B が見る・D-CIQUOTA）。
 - 適合検査はパッケージの `Conformance`（Editor 専用・自動参照しない）に、テストの枠組みに依らない検査の関数として置く——グリフ表現を足す別の
   パッケージのテストからも呼べるようにするため。それを呼ぶ Unity 側のテストは本プロジェクトの `Assets/Tests/EditMode/T2Font/` に置く
   （検査に使うフォントアセット＝検証用の M+ 1c のベイク仕様 `Assets/Content/Fonts/` がプロジェクトにあるため。`testables` は使わない）。

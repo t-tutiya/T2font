@@ -10,40 +10,41 @@
 **作業開始時にまず実行環境を判定し、その環境で実行できない検証を試行しない**（D-ENV3）。
 下表は**その環境の中で直接回せるか**であり、**回せない＝検証できない、ではない**（どの環境からも経路③が使える・D-ENV4）。
 
-| 環境 | 判定 | NUnit（`dotnet test Tests/`） | Unity ローカル（`verify-unity-compile.ps1` / Play Mode） | CI（経路③） |
+| 環境 | 判定 | Job A（`Tools/CI/job-a.sh`・NUnit を含む） | Unity（EditMode / Play Mode） | CI（経路③） |
 |---|---|---|---|---|
-| ① ローカル PC（CLI・Windows） | `CLAUDE_CODE_REMOTE` 未設定 | ✅ | ✅ | ✅（手元が速いので常用しない） |
-| ② リモート（claude.ai/code・Linux コンテナ） | `CLAUDE_CODE_REMOTE=true` | SessionStart フックの出力に従う | ❌ 恒久的に不可 | ✅ **②の主たる検証手段** |
+| ① ローカル PC（CLI・Windows） | `CLAUDE_CODE_REMOTE` 未設定 | ✅（道具の無い段は PR の Job A） | ✅ **Unity 側の検査の正** | ✅（常用しない） |
+| ② リモート（claude.ai/code・Linux コンテナ） | `CLAUDE_CODE_REMOTE=true` | SessionStart フックの出力に従う（通常は全段） | ❌ 恒久的に不可 | 予備（コンテナで回せない段だけ） |
 
 - ②では `.claude/hooks/session-start.sh` が `[T2font 環境判定]` を出力する。その出力を正とし、「実行不可」とされた
   検証は**コンテナ内では**試行しない（出力が見当たらなければ `dotnet --version` の成否 1 回で判定）。
-- ①（ユーザーのローカル環境）へ委譲が必要なのは **Play Mode テストと実機目視だけ**（Unity コンパイルは経路③の PR で回る）。
+- ①（ユーザーのローカル環境）へ委譲が必要なのは **Unity 側の検査（EditMode・Play Mode）と実機目視**。
 
-### 検証経路③: push → CI（D-ENV4）
+### 検証経路③: push → CI（D-ENV4・D-CIQUOTA）
 
-`.github/workflows/quality.yml` は `workflow_dispatch` を持つので、**ブランチを push すれば環境を問わず手動実行できる**。
+**Actions の無料枠の分は、アカウントのリポジトリ全体で共有する**。コンテナや手元で回せる検証は CI へ回さない（D-CIQUOTA）。
 
 | ジョブ | 内容 | 回る契機 |
 |---|---|---|
-| `lint-and-unit`（Job A） | `dotnet restore` → `dotnet format whitespace --verify-no-changes` → `dotnet test` → `editorconfig-checker` | PR・`main` への push・手動実行 |
-| `unity-compile`（Job B） | GameCI EditMode スモーク＝Unity 側コンパイルゲート | **PR だけ**（D-JOBBPR） |
+| `lint-and-unit`（Job A） | `Tools/CI/job-a.sh` の全段（restore・format・test・editorconfig） | PR・手動実行 |
+| `unity-compile`（Job B） | GameCI EditMode スモーク＝Unity 側コンパイルゲート | **ラベル `unity-ci` の付いた PR だけ**（D-CIQUOTA） |
 
-1. 作業ブランチを push する。
-2. GitHub MCP `actions_run_trigger`（`method=run_workflow` / `workflow_id=quality.yml` / `ref=`そのブランチ）で起動する。
-   **`inputs` は渡さない**（入力を持たないワークフローに渡すと 422 で拒まれる）。
-3. `actions_list`（`list_workflow_jobs`）と `get_job_logs` で結果を読む。
-
-- **手動実行で回るのは Job A だけ**（D-JOBBPR）。Job B は PR を開いている間に `pull_request` トリガで回る。
-- **②では検証とコミットの順序が①と逆**になる（コミット → push → CI 確認 →〔赤なら修正コミット〕）。
-- **Unity 側に触れた変更は PR の Job B の緑を確かめてからマージする**。対象は `Assets/` 配下の `.cs`・`.asmdef`・`.shader` 等と
-  `Packages/`・`ProjectSettings/` の変更で、**Core も含む**（Core の公開 API を変えると、Job A がコンパイルしない RunTime が壊れうる）。
-- **Job B は Claude が監視しない**（D-AGENTOPS）。完了まで 7〜15 分と不定で、ポーリングはトークンの浪費になる。Job B の緑は
-  **ユーザーが GitHub 上で目視で確かめる**。Claude は push と quality.yml の起動までを行い、Job A の結果だけを読む。Unity 側に
-  触れた段も Job A の緑を見て次の段へ進んでよく、段ごとにコミットを分けて push しておく（PR の Job B が赤ならユーザーの報告と
-  ログのコンパイルエラーから直す）。
-- **生成物の再生成は `regenerate.yml`（D-REGEN）**。生成元を変えたコミットは、**メッセージに `[regen]` を含めて `claude/**` ブランチへ
-  push する**。CI が生成物を書き出し、差分を同じブランチへコミットして push する。完了を待って `git pull` してから次を積み、
-  そのうえで quality.yml を回す（bot の push では quality.yml が自動起動しない）。
+- **②では、コミットの前にコンテナで `bash Tools/CI/job-a.sh` の全段を回す**。CI の Job A と同じスクリプトなので、通れば PR の Job A も通る。
+- **手動実行は予備**: フックが「実行不可」とした段があるときだけ、作業ブランチを push して quality.yml を手動実行する。
+  1. GitHub MCP `actions_run_trigger`（`method=run_workflow` / `workflow_id=quality.yml` / `ref=`そのブランチ）で起動する。
+     **`inputs` は渡さない**（入力を持たないワークフローに渡すと 422 で拒まれる）。
+  2. `actions_list`（`list_workflow_jobs`）と `get_job_logs` で結果を読む。
+- **`main` への push では CI を回さない**。`main` へ入る変更は必ず PR の Job A を通っている。
+- **Unity 側に触れた変更は、①で作業ブランチの最新を取り込み、未コミットの変更が無い状態で EditMode・Play Mode の全通過を確かめてからマージする**。
+  対象は `Assets/` 配下の `.cs`・`.asmdef`・`.shader` 等と `Packages/`・`ProjectSettings/` の変更で、**Core も含む**
+  （Core の公開 API を変えると、Job A がコンパイルしない RunTime が壊れうる）。
+- **ラベル `unity-ci` はユーザーが付ける**。①で検証できないときと、手元の Library の状態に隠れやすい変更
+  （Unity の版・パッケージ・`ProjectSettings/`・asmdef の構成）のときに使う。開いている PR に付ければその場で Job B が回る。
+- **Job B は Claude が監視しない**（D-AGENTOPS）。Claude は Job A の結果だけを読む。Unity 側に触れた段も Job A の緑を見て
+  次の段へ進んでよく、段ごとにコミットを分けて push しておく（Unity 側が赤ならユーザーの報告とコンパイルエラーから直す）。
+- **生成物は、dotnet があれば `UPDATE_GENERATED=1 dotnet test` で書き出して同じコミットに含める**（D-CIQUOTA）。
+  dotnet が無いときだけ `regenerate.yml`（D-REGEN）を使う——生成元を変えたコミットのメッセージに `[regen]` を含めて `claude/**` ブランチへ
+  push すると、CI が生成物を書き出し、差分を同じブランチへコミットして push する。完了を待って `git pull` してから次を積み、
+  そのうえで quality.yml を手動実行する（bot の push では quality.yml が自動起動しない）。
 
 ### 検証ステータスの置き場は PR 本文のみ（D-ENV3）
 
@@ -57,7 +58,7 @@
   ありうる場合は、ユーザーに詳細化を促すか対話形式で設計を詰め、詳細化した設計は `docs/plans/` に置く。
 - 機能追加時には対応する NUnit テストと、Play Mode テスト用のコードを作る（置き場は `testing-workflow.md`）。
 - 開発はステップ単位で進める。作業の開始時にブランチを作り、1 ステップごとにコンパイルと NUnit テストの全通過を
-  確認してからコミットし、次のステップへ進む。すべて完了したら、ユーザーに Play Mode テストの全通過確認とマージを促す。
+  確認してからコミットし、次のステップへ進む。すべて完了したら、ユーザーに EditMode・Play Mode テストの全通過確認とマージを促す（D-CIQUOTA）。
 - **ドキュメント還元は PR の「ドキュメント還元チェックリスト」**（`.github/pull_request_template.md`）で同じ PR のうちに
   済ませる。とりわけ**完了項目の roadmap からの退避を後回しにしない**。
 - 設計判断は当月ファイル `docs/archive/decisions/decisions-YYYY-MM.md` の先頭へ追記し、索引 `docs/archive/decisions.md` に 1 行足す。
@@ -74,7 +75,7 @@
 ## Play Mode テストのコンパイル整合性
 
 **インターフェース・公開 API・クラスを変更する際は必ず** `grep -rn "変更した名前" Assets/Tests/` で使用箇所を探し、
-**インライン定義の Fake・Stub も同一ステップ内で直す**。Unity 側のテストは Job A でコンパイルされないので、直し漏れは PR の Job B まで見えない。
+**インライン定義の Fake・Stub も同一ステップ内で直す**。Unity 側のテストは Job A でコンパイルされないので、直し漏れはローカルの Unity か Job B まで見えない。
 共有 Fake は `Assets/Tests/Shared/`・`Assets/Tests/CoreSupport/`、テスト固有の Fake はテストファイル内にある（`testing-workflow.md`）。
 
 ## コードスタイル

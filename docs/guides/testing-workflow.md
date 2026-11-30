@@ -10,7 +10,7 @@
 
 加えて、実装直後にコンパイルが通るかをヘッドレス（Unity batchmode）で検証する手段がある（下記「ヘッドレスコンパイル検証」）。
 
-> **実行環境ごとの可否**: 各環境での実行可否と判定方法は `working-agreement.md`「実行環境（3 環境運用）」を参照。リモートセッションのコンテナ内では Unity 系検証は常に不可だが、**ブランチを push して CI を手動実行すれば NUnit を回せ、PR を開けば Unity 側コンパイルも回る**（検証経路③・D-ENV4）。実行できなかった検証は PR 本文のチェックリストにのみ記載する（D-ENV3）。
+> **実行環境ごとの可否**: 各環境での実行可否と判定方法は `working-agreement.md`「実行環境（3 環境運用）」を参照。リモートセッションのコンテナ内では Unity 系検証は常に不可で、**Job A（NUnit を含む）はコンテナで `bash Tools/CI/job-a.sh` として回す**（D-CIQUOTA）。道具が揃わない段は、ブランチを push して CI を手動実行して回す（検証経路③・D-ENV4）。Unity 側の検査の正はローカル（①）で、CI の Job B はラベル `unity-ci` の付いた PR だけで回る。実行できなかった検証は PR 本文のチェックリストにのみ記載する（D-ENV3）。
 
 ---
 
@@ -122,4 +122,4 @@ PowerShell では `$env:UPDATE_GENERATED = "1"; dotnet test Tests/T2font.Tests.c
 
 1. Core（`Assets/T2font.Core/`）にロジックを書く。新しいファイルは先頭に `#nullable enable` を置く。
 2. `Tests/` にテストクラスを足す（名前空間 `info.someiyoshino.T2font.Tests`）。csproj は Core を再帰 glob でリンクしているので、csproj の編集は要らない。
-3. `dotnet test` で通す（リモートでは push → CI・`working-agreement.md`「検証経路③」）。
+3. `dotnet test` で通す（リモートでもコンテナで `bash Tools/CI/job-a.sh test`・`working-agreement.md`「検証経路③」）。

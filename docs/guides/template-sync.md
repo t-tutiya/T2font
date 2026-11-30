@@ -28,14 +28,14 @@
 | `.editorconfig`・`.gitattributes`・`.editorconfig-checker.json` | 混ぜる（除外パターンを足していたら戻す） |
 | `Tests/DocsReferenceIntegrityTests.cs` | 混ぜる（ベースライン・走査する拡張子を足していたら戻す） |
 | `Tests/DecisionsIndexIntegrityTests.cs`・`Tests/DocsIndexCoverageTests.cs`・`Tests/CoreNullableCoverageTests.cs`・`Tests/GeneratedGolden.cs`・`Tests/RepoRoot.cs` | 差し替える |
-| `Tools/verify-unity-compile.ps1` | 差し替える |
+| `Tools/verify-unity-compile.ps1`・`Tools/CI/job-a.sh` | 差し替える（`job-a.sh` はプロジェクトが足した段があれば混ぜる） |
 
 ## テンプレートからプロジェクトへ取り込む
 
 1. テンプレートの `docs/archive/decisions.md` を開き、前回の取り込みより後に足された決定を確かめる（何が変わったかの正典）。
 2. 上表のうち変わったファイルを、`TemplateProject` を置換したうえで差し替える。
 3. 取り込んだ決定を、プロジェクトの当月の decisions に「テンプレートから継承（決定 ID は共通）」として追記し、索引に 1 行足す。
-4. PR を作り、CI（Job A・Job B）の緑を確かめてからマージする。
+4. PR を作り、CI の Job A の緑と、ローカルの EditMode・Play Mode の全通過を確かめてからマージする（Job B は必要ならラベル `unity-ci` で回す・D-CIQUOTA）。
 
 ## プロジェクトからテンプレートへ戻す
 
