@@ -5,6 +5,18 @@
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-10
+
+### Added
+
+- Bake の `internal` を、外部の NUnit のテストのアセンブリ `Someiyoshino.Rinkaku.Tests` に見せる（README §11）。公開 API・ベイクの出力は変わらない。
+
+### Fixed
+
+- `Rinkaku/Glyph` が Vulkan・GLES・Switch・モバイルの Metal でコンパイルできなかった。`RinkakuDistance.hlsl` の引数と局所変数の名前 `half` は、
+  Unity がそれらのプラットフォームで型のマクロ（`#define half min16float`）にするため、文が崩れていた（D3D11 ではマクロにならないので通っていた）。
+  名前を `cellHalf` にした。ベイクの出力・データの形式・描く絵は変わらない。
+
 ## [0.2.2] - 2026-11-18
 
 ### Changed

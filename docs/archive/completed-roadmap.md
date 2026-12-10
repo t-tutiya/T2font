@@ -46,6 +46,12 @@
 
 ---
 
+## 2026-12 — [`completed-roadmap/completed-roadmap-2026-12.md`](completed-roadmap/completed-roadmap-2026-12.md)（1 件）
+
+| 完了日 | 完了項目 | 決定 ID |
+|---|---|---|
+| 2026-12-10 | v0.4.3 の公開（T2Font 0.4.0・Rinkaku 0.2.3） | D-T2FREPUB |
+
 ## 2026-11 — [`completed-roadmap/completed-roadmap-2026-11.md`](completed-roadmap/completed-roadmap-2026-11.md)（5 件）
 
 | 完了日 | 完了項目 | 決定 ID |

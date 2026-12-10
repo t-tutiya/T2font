@@ -405,13 +405,15 @@ MIT（`LICENSE.md`）。権利者は t-tutiya。第三者のコードは含ま�
 
 ## 11. 公開の版
 
-- **公開の版**は `t-tutiya/T2font` の `v0.4.2`（T2Font 0.4.0 と同じリポジトリ。Rinkaku は 0.2.2）。git URL で入れるときは、依存の T2Font を先に同じタグで入れる
+- **公開の版**は `t-tutiya/T2font` の `v0.4.3`（T2Font 0.4.0 と同じリポジトリ。Rinkaku は 0.2.3）。git URL で入れるときは、依存の T2Font を先に同じタグで入れる
   （Rinkaku の `package.json` の依存 `0.4.0` は、git URL で入れた T2Font が満たす）。フォルダごと（`.meta` と `LICENSE.md` を含めて）利用側の
   `Packages/` へ写してもよい。
 
   ```
-  https://github.com/t-tutiya/T2font.git?path=/Packages/info.someiyoshino.t2font#v0.4.2
-  https://github.com/t-tutiya/T2font.git?path=/Packages/info.someiyoshino.rinkaku#v0.4.2
+  https://github.com/t-tutiya/T2font.git?path=/Packages/info.someiyoshino.t2font#v0.4.3
+  https://github.com/t-tutiya/T2font.git?path=/Packages/info.someiyoshino.rinkaku#v0.4.3
   ```
 
 - 版の上げ方は T2Font と同じ（`package.json` の版は公開し直すときに上げ、出力のバージョンは §6 のとおり出力が変わるたびに上げる）。
+- Bake は `internal` をアセンブリ `Someiyoshino.Rinkaku.Tests` に見せる（`InternalsVisibleTo`）。利用側の外部の NUnit が、ベイカーの内部の段
+  （輪郭の和集合・符号化・インデックス）を直に検査できる。

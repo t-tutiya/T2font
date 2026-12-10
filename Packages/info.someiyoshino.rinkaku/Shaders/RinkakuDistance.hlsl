@@ -193,8 +193,8 @@ float RinkakuDistanceSquared(
 	return best;
 }
 
-// 画素の符号付き距離（em・インク領域の内側が正・README §3）。half は、ナローインデックスで texel のどちらの半分がこのセルか（0＝前半・1＝後半）。
-float RinkakuSignedDistanceInCell(float2 pos, int2 cellTexel, uint half, uint dataBase, bool wide, out RinkakuTrace trace)
+// 画素の符号付き距離（em・インク領域の内側が正・README §3）。cellHalf は、ナローインデックスで texel のどちらの半分がこのセルか（0＝前半・1＝後半）。
+float RinkakuSignedDistanceInCell(float2 pos, int2 cellTexel, uint cellHalf, uint dataBase, bool wide, out RinkakuTrace trace)
 {
 	trace = (RinkakuTrace)0;
 	trace.cellTexel = cellTexel;
@@ -212,8 +212,8 @@ float RinkakuSignedDistanceInCell(float2 pos, int2 cellTexel, uint half, uint da
 	}
 	else
 	{
-		a = half != 0u ? first.z : first.x;
-		b = half != 0u ? first.w : first.y;
+		a = cellHalf != 0u ? first.z : first.x;
+		b = cellHalf != 0u ? first.w : first.y;
 	}
 
 	// 2 本以下のセルは番号そのもの。3 本以上のセルは (レコードの後ろ向きの差の下の桁, 印) で、レコードを 1 回読む: 短いレコードは番号 4 つ
@@ -366,8 +366,8 @@ float RinkakuSignedDistance(float2 em, float2 data, out RinkakuTrace trace)
 	// ナローインデックスは texel 1 つにセル 2 つ（偶数のセルが前半）。>> は符号を保つので、負のセルでも floor(cell.x / 2) になる。
 	int2 cell = int2(floor(em * _IndexEm));
 	int2 cellTexel = int2(wide ? cell.x : cell.x >> 1, cell.y) + offset;
-	uint half = wide ? 0u : uint(cell.x & 1);
-	return RinkakuSignedDistanceInCell(em, cellTexel, half, dataBase, wide, trace);
+	uint cellHalf = wide ? 0u : uint(cell.x & 1);
+	return RinkakuSignedDistanceInCell(em, cellTexel, cellHalf, dataBase, wide, trace);
 }
 
 #endif
